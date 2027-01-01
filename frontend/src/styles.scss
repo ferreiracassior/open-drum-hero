@@ -78,3 +78,6 @@ label.check { display: flex; gap: 8px; align-items: center; color: var(--fg); fo
 @media (max-height: 520px), (max-width: 900px) {
   button, .btn { font-size: 13px; padding: 8px 11px; }
 }
+
+/* keyboard navigation */
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }

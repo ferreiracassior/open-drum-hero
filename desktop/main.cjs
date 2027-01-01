@@ -182,6 +182,16 @@ async function handleApi(req, res, url) {
       sendJson(res, 200, { id });
       return;
     }
+    if (url === '/api/songsterr/browse' && req.method === 'POST') {
+      if (!browser) picked = [];
+      browseSongsterr(u => picked.push(u));
+      sendJson(res, 200, { ok: true });
+      return;
+    }
+    if (url === '/api/songsterr/picked') {
+      sendJson(res, 200, { urls: picked.slice(Number(q.get('from')) || 0), open: !!browser });
+      return;
+    }
     if (url === '/api/songsterr/poll') {
       const job = jobs.get(q.get('id') || '');
       if (!job) { sendJson(res, 404, { error: tr('jobNotFound') }); return; }
@@ -677,6 +687,55 @@ function askLogin(ses, send) {
   });
 }
 
+// ---- browsing Songsterr in a visible window, picking songs for the queue
+let browser = null, picked = [];
+const SONG_URL = /^https:\/\/(www\.)?songsterr\.com\/\S*-s\d+/;
+// our card over the Songsterr page: the app's look and name, so it can't be mistaken for a button of the site
+function addButtonScript() {
+  const pt = String(lang).startsWith('pt');
+  const text = pt
+    ? { add: '+ Adicionar à fila de download', added: '✓ Adicionada à fila', open: 'Abra uma música primeiro' }
+    : { add: '+ Add to download queue', added: '✓ Added to the queue', open: 'Open a song first' };
+  return `(() => {
+    if (document.getElementById('drumhero-add')) return;
+    const text = ${JSON.stringify(text)};
+    const el = (tag, css, content) => { const n = document.createElement(tag); n.style.cssText = css; if (content) n.textContent = content; return n; };
+    const host = el('div', 'position:fixed;right:24px;bottom:24px;z-index:2147483647');
+    host.id = 'drumhero-add';
+    const card = el('div', 'box-sizing:border-box;width:340px;padding:16px;background:#10131c;border:2px solid #5ac8ff;border-radius:14px;box-shadow:0 0 0 4px rgba(90,200,255,.2),0 12px 40px rgba(0,0,0,.6);font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:#e8ebf3;text-align:left');
+    const title = el('div', 'font-size:22px;font-weight:800;line-height:1.2;margin-bottom:12px', 'OpenDrum');
+    title.appendChild(el('span', 'color:#5ac8ff', 'Hero'));
+    const b = el('button', 'display:block;width:100%;padding:16px;border:0;border-radius:10px;background:#5ac8ff;color:#031018;font:700 17px/22px system-ui,sans-serif;cursor:pointer', text.add);
+    b.onclick = () => {
+      if (!/-s\\d+/.test(location.pathname)) b.textContent = text.open;
+      else { console.log('drumhero:add ' + location.href); b.textContent = text.added; }
+      setTimeout(() => { b.textContent = text.add; }, 1500);
+    };
+    card.append(title, b);
+    host.attachShadow({ mode: 'open' }).appendChild(card);
+    document.documentElement.appendChild(host);
+  })()`;
+}
+
+function browseSongsterr(onPick, onClose) {
+  if (browser) { browser.show(); browser.focus(); return; }
+  songsterrSession();
+  const win = browser = new BrowserWindow({ width: 1200, height: 850, autoHideMenuBar: true, webPreferences: webPrefs });
+  win.webContents.on('did-finish-load', () => { win.webContents.executeJavaScript(addButtonScript(), true).catch(() => {}); });
+  win.webContents.on('console-message', (event, _level, message) => {
+    const text = String(event.message ?? message ?? '');
+    const url = text.startsWith('drumhero:add ') ? text.slice(13) : '';
+    if (SONG_URL.test(url)) onPick(url);
+  });
+  win.on('closed', () => { browser = null; onClose?.(); });
+  win.loadURL('https://www.songsterr.com/').catch(() => {});
+}
+
+ipcMain.handle('songsterr:browse', (event, songLang) => {
+  if (songLang) lang = songLang;
+  return new Promise(resolve => browseSongsterr(url => { if (!event.sender.isDestroyed()) event.sender.send('songsterr:picked', url); }, resolve));
+});
+
 ipcMain.handle('songsterr:cancel', () => { current?.cancel?.(); });
 
 ipcMain.handle('songsterr:fetch', (event, url, songLang) => {
@@ -696,9 +755,11 @@ async function fetchSongsterr(url, send) {
   current = { win, login: null, cancel: () => { current?.login?.close(); if (!win.isDestroyed()) win.close(); } };
 
   ses.webRequest.onCompleted({ urls: ['*://*.songsterr.com/*', '*://*.cloudfront.net/*'] }, d => {
+    if (browser && d.webContentsId === browser.webContents.id) return;
     if (d.url.includes('/api/video-points/') && d.url.includes('/list')) videoPointsUrl = d.url;
   });
-  const onDownload = (_e, item) => {
+  const onDownload = (_e, item, wc) => {
+    if (browser && wc === browser.webContents) return;
     const name = item.getFilename();
     const kind = GP_EXT.test(name) ? 'gp' : MID_EXT.test(name) ? 'mid' : null;
     if (!kind) { item.cancel(); return; }

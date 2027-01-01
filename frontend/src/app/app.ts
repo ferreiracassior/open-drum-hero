@@ -1,3 +1,4 @@
+import { installKeyboardNav } from './core/keyboard-nav';
 import { Component, inject } from '@angular/core';
 import { NavigationEnd, Router, RouterOutlet } from '@angular/router';
 import { nativePlugins, platformKind } from './platform/platform';
@@ -9,6 +10,7 @@ import { nativePlugins, platformKind } from './platform/platform';
 })
 export class App {
   constructor() {
+    installKeyboardNav(inject(Router));
     // phone (apk): the library and the settings can be used upright; the game and the other screens stay landscape
     if (platformKind() !== 'android') return;
     inject(Router).events.subscribe(e => {

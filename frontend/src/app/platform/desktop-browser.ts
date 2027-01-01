@@ -70,6 +70,16 @@ function songsterrBridge(info: DesktopInfo, api: Api): NonNullable<Window['drumh
   return {
     version: info.version,
     songsterr: {
+      async browse(onPick: (url: string) => void, language?: string) {
+        await api('/api/songsterr/browse', { lang: language });
+        for (let from = 0, open = true; open;) {
+          await sleep(700);
+          const r = await api<{ urls: string[]; open: boolean }>(`/api/songsterr/picked?from=${from}`);
+          from += r.urls.length;
+          r.urls.forEach(onPick);
+          open = r.open;
+        }
+      },
       async fetch(url: string, language?: string) {
         const { id } = await api<{ id: string }>('/api/songsterr/start', { url, lang: language });
         let from = 0;

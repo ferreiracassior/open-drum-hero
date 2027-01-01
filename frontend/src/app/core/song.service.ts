@@ -1,5 +1,5 @@
 import { Injectable, signal } from '@angular/core';
-import { t } from './i18n';
+import { lang, t } from './i18n';
 import { Observable, from } from 'rxjs';
 import { LYRICS_VERSION, buildSongFromGp } from './chart-builder';
 import * as store from './library-store';
@@ -80,11 +80,25 @@ export class SongService {
     return pkg.id;
   }
 
-  /** Songsterr import (requires Plus): downloads the Guitar Pro through the app window and builds the chart. */
+  private queue: Promise<void> = Promise.resolve();
+
+  /** Songsterr import (requires Plus). Several songs wait in a queue, one download at a time. */
   ingest(url: string): void {
-    const jobId = 'j' + Date.now();
-    this.jobs.set([{ jobId, url, step: 'start', message: t('job.openingSongsterr'), pct: 5, state: 'running' }]);
-    void (async () => {
+    const list = this.jobs();
+    const pending = list.some(j => j.state === 'running');
+    if (list.some(j => j.state === 'running' && j.url === url)) return;
+    const jobId = 'j' + Date.now() + Math.random().toString(36).slice(2, 6);
+    this.jobs.set([...(pending ? list : []), { jobId, url, step: 'queued', message: t('job.queued') + ': ' + url.split('/').pop(), pct: 0, state: 'running' }]);
+    this.queue = this.queue.then(() => this.run(jobId, url));
+  }
+
+  /** Browse Songsterr in an app window; every song picked there goes to the queue. */
+  browse(): void {
+    void window.drumhero?.songsterr.browse(url => this.ingest(url), lang()).catch(e => this.notify((e as Error).message, 'error'));
+  }
+
+  private async run(jobId: string, url: string): Promise<void> {
+    this.patch(jobId, { step: 'start', message: t('job.openingSongsterr'), pct: 5 });
       try {
         const files = await fetchFromSongsterr(url, message => this.patch(jobId, { message, pct: 30 }));
         if (!files.gp) throw new Error(t('err.noGpFromSongsterr'));
@@ -99,12 +113,11 @@ export class SongService {
       } catch (e) {
         this.patch(jobId, { state: 'error', message: (e as Error).message });
       }
-    })();
   }
 
   /** Single notice in the import area (replaces the previous one). */
   notify(message: string, state: IngestJob['state'] = 'done', songId?: string): void {
-    this.jobs.set([{ jobId: 'n' + Date.now(), url: '', step: state, state, pct: state === 'error' ? 0 : 100, message, songId }]);
+    this.jobs.update(l => [...l.filter(j => j.state === 'running'), { jobId: 'n' + Date.now(), url: '', step: state, state, pct: state === 'error' ? 0 : 100, message, songId }]);
   }
 
   /** Opened the song to play: it is no longer "new". */

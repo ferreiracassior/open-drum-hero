@@ -74,7 +74,8 @@ export class InputService {
         const tag = (e.target as HTMLElement)?.tagName;
         if (e.repeat || tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA' || e.ctrlKey || e.metaKey || e.altKey) return;
         this.keys$.next(e.code);
-        const targets = this.settings.keys()[e.code];
+        // Space is reserved for pause/confirm
+        const targets = e.code === 'Space' ? undefined : this.settings.keys()[e.code];
         if (targets?.length) {
           e.preventDefault();
           this.local.next({ ...this.fromTargets(targets, 0, 100, performance.now(), 'keyboard'), key: e.code });
