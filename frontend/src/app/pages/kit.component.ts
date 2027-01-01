@@ -40,6 +40,7 @@ const pieceColor = (p: Piece) => p.color ?? LANE_COLOR[p.lane ?? p.colorLane!];
 /** Learn mode: pick the zone and hit the pad. The same hit can be learned on other pieces too. */
 @Component({
   selector: 'app-kit',
+  host: { '[attr.data-learning]': "learning() ? '' : null" },
   imports: [FormsModule, MidiPermissionComponent],
   template: `
     <main class="page kit-page">

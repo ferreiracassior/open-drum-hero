@@ -1,6 +1,7 @@
 import { Component, ElementRef, Injector, OnDestroy, OnInit, afterEveryRender, afterNextRender, computed, effect, inject, signal, untracked, viewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
+import { Router } from '@angular/router';
 import { Subscription, firstValueFrom } from 'rxjs';
 import { InputService } from '../core/input.service';
 import { LANES, Lane, YoutubeSource, laneLabel } from '../core/protocol';
@@ -42,6 +43,7 @@ interface PassResult { acc: number; rate: number; }
   imports: [FormsModule, RouterLink, SettingsComponent],
   templateUrl: './game.component.html',
   styleUrl: './game.component.scss',
+  host: { '(window:keydown)': 'onNavKey($event)' },
 })
 export class GameComponent implements OnInit, OnDestroy {
   private route = inject(ActivatedRoute);
@@ -572,6 +574,26 @@ export class GameComponent implements OnInit, OnDestroy {
    * Closing the Riff Repeater starts right away: with the section on, from the section start with the countdown before it;
    * off, it continues from where it was (like unpausing).
    */
+  private readonly navRouter = inject(Router);
+
+  /** Space pauses/resumes (or confirms the focused button while paused); Esc closes, pauses, then goes back. */
+  onNavKey(e: KeyboardEvent): void {
+    if (e.repeat || e.ctrlKey || e.metaKey || e.altKey || this.loading()) return;
+    const el = document.activeElement as HTMLElement | null;
+    if (e.code === 'Space') {
+      if (el?.tagName === 'INPUT' || (this.paused() && (el?.tagName === 'BUTTON' || el?.tagName === 'SELECT'))) return;
+      e.preventDefault();
+      el?.blur();
+      if (!this.results()) void this.togglePlay();
+    } else if (e.code === 'Escape') {
+      e.preventDefault();
+      if (this.riffOpen()) this.closeRiff();
+      else if (this.menuOpen()) this.menuOpen.set(false);
+      else if (!this.paused() && !this.results()) void this.togglePlay();
+      else void this.navRouter.navigateByUrl('/');
+    }
+  }
+
   closeRiff(): void {
     this.riffOpen.set(false);
     this.closeMenus();

@@ -219,3 +219,8 @@ pre { white-space: pre-wrap; color: var(--dim); }
   .last b { font-size: 20px; }
   .piece { padding: 8px 10px; gap: 4px; }
 }
+
+/* Songsterr import: two ways, browsing or pasting the link */
+.way { display: block; }
+.or { display: flex; align-items: center; gap: 12px; margin: 0; color: var(--dim); text-transform: uppercase; font-size: 12px; font-weight: 700;
+  &::before, &::after { content: ''; flex: 1; border-top: 1px solid var(--line); } }

@@ -1,3 +1,4 @@
+import { songsterrBrowseAvailable } from '../platform/songsterr';
 import { Component, computed, effect, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
@@ -64,7 +65,7 @@ import { songsterrAvailable } from '../platform/songsterr';
           <h2>{{ t('common.library') }}</h2>
           <button class="primary import-btn" (click)="openImport()">＋ {{ t('import.title') }}</button>
         </div>
-        @if (songs.jobs()[0]; as j) {
+        @for (j of songs.jobs(); track j.jobId) {
           <div class="job {{ j.state }}">
             <div class="bar"><i [style.width.%]="j.pct"></i></div>
             <span>{{ j.message }}</span>
@@ -98,7 +99,7 @@ import { songsterrAvailable } from '../platform/songsterr';
               <span class="c-more" role="columnheader"></span>
             </div>
             @for (s of rows(); track s.id) {
-              <div class="lib-row song-row" role="row" (click)="open(s.id)">
+              <div class="lib-row song-row" role="row" tabindex="0" (click)="open(s.id)">
                 <a class="c-play play-tile" role="cell" [routerLink]="['/play', s.id]" (click)="$event.stopPropagation()"
                    [attr.aria-label]="t('home.play', { title: s.title })" [title]="t('home.play', { title: s.title })">
                   <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l11-6.5z"/></svg>
@@ -147,6 +148,13 @@ import { songsterrAvailable } from '../platform/songsterr';
 
           @if (importTab() === 'songsterr') {
             @if (songsterrOk) {
+              @if (canBrowse) {
+                <b class="way">{{ t('import.browse') }}</b>
+                <p class="dim">{{ t('import.browseHint') }}</p>
+                <button class="primary" type="button" (click)="browse()">{{ t('import.browse') }}</button>
+                <div class="or">{{ t('import.or') }}</div>
+                <b class="way">{{ t('import.linkTitle') }}</b>
+              }
               <p class="dim">{{ t('import.pasteLink') }}</p>
               <form (submit)="submit($event)">
                 <input [(ngModel)]="link" name="link" placeholder="https://www.songsterr.com/a/wsa/...-s12345" autocomplete="off">
@@ -258,6 +266,8 @@ export class HomeComponent {
   });
   readonly error = signal<string | null>(null);
   readonly songsterrOk = songsterrAvailable();
+  readonly canBrowse = songsterrBrowseAvailable();
+  browse(): void { this.songs.browse(); }
   readonly isDesktop = platformKind() !== 'android';
   readonly isFullscreen = isFullscreen;
   readonly isBrowserF11 = isBrowserF11;

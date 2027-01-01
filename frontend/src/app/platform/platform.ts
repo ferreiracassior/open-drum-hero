@@ -15,6 +15,8 @@ export interface DesktopBridge {
     /** Opens Songsterr in an app window (login if needed) and returns the downloaded files. */
     fetch(url: string, lang?: string): Promise<SongsterrFiles>;
     cancel(): Promise<void>;
+    /** Shows Songsterr in an app window; calls onPick for each song added there. Resolves when it closes. */
+    browse(onPick: (url: string) => void, lang?: string): Promise<void>;
     onProgress(cb: (msg: string) => void): () => void;
   };
 }

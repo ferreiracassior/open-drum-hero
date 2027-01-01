@@ -49,7 +49,7 @@ const GM_MAP: Record<string, KitTarget> = {
 
 /** Default PC keys (physical key code, the same on any layout). */
 export const DEFAULT_KEYS: Record<string, KitTarget[]> = {
-  Space: ['kick'], KeyF: ['snare'], KeyJ: ['hihat'], KeyK: ['hihat_open'], KeyG: ['tom1'], KeyH: ['tom2'],
+  KeyV: ['kick'], KeyF: ['snare'], KeyJ: ['hihat'], KeyK: ['hihat_open'], KeyG: ['tom1'], KeyH: ['tom2'],
   KeyL: ['floor'], KeyD: ['crash'], KeyS: ['crash2'], Semicolon: ['ride'],
 };
 

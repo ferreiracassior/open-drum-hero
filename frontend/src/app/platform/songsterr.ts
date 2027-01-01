@@ -12,6 +12,11 @@ export function songsterrAvailable(): boolean {
   return (k === 'electron' && !!window.drumhero?.songsterr) || (k === 'android' && !!nativePlugins().DrumHero);
 }
 
+/** Browsing Songsterr in an app window only exists on the desktop. */
+export function songsterrBrowseAvailable(): boolean {
+  return platformKind() === 'electron' && !!window.drumhero?.songsterr;
+}
+
 export async function fetchFromSongsterr(url: string, onProgress: (msg: string) => void): Promise<SongsterrFiles> {
   const kind = platformKind();
   if (kind === 'electron' && window.drumhero) {
