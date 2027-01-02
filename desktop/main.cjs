@@ -747,17 +747,34 @@ async function fetchSongsterr(url, send) {
   if (current) throw new Error(tr('busy'));
   const ses = songsterrSession();
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'drumhero-'));
-  let videoPointsUrl = null;
+  let videoPoints;
   let gotGp = null, gotMid = null;
   let onGp = null;
 
   const win = new BrowserWindow({ show: false, width: 1280, height: 900, webPreferences: webPrefs });
   current = { win, login: null, cancel: () => { current?.login?.close(); if (!win.isDestroyed()) win.close(); } };
 
-  ses.webRequest.onCompleted({ urls: ['*://*.songsterr.com/*', '*://*.cloudfront.net/*'] }, d => {
-    if (browser && d.webContentsId === browser.webContents.id) return;
-    if (d.url.includes('/api/video-points/') && d.url.includes('/list')) videoPointsUrl = d.url;
-  });
+  // synced YouTube videos: keep the list from the response the page itself receives
+  // (the same request made again from outside the page's own code comes back as null)
+  const watchVideoPoints = async () => {
+    const dbg = win.webContents.debugger;
+    const lists = new Set();
+    dbg.on('message', async (_e, method, p) => {
+      if (method === 'Network.responseReceived') {
+        const u = p.response.url;
+        if (u.includes('/api/video-points/') && u.includes('/list')) lists.add(p.requestId);
+      } else if (method === 'Network.loadingFinished' && lists.delete(p.requestId)) {
+        try {
+          const { body, base64Encoded } = await dbg.sendCommand('Network.getResponseBody', { requestId: p.requestId });
+          const list = JSON.parse(base64Encoded ? Buffer.from(body, 'base64').toString('utf8') : body);
+          if (Array.isArray(list)) videoPoints = list;
+        } catch { /* not the list */ }
+      }
+    });
+    await win.loadURL('about:blank');   // the debugger only answers once the window has a page
+    dbg.attach('1.3');
+    await dbg.sendCommand('Network.enable');
+  };
   const onDownload = (_e, item, wc) => {
     if (browser && wc === browser.webContents) return;
     const name = item.getFilename();
@@ -777,6 +794,7 @@ async function fetchSongsterr(url, send) {
 
   try {
     send(tr('opening'));
+    await watchVideoPoints().catch(() => {});   // without it the song just ends up without videos
     let st = await loadAndCheck(win, url);
     if (!st.loggedIn) {
       await askLogin(ses, send);
@@ -797,31 +815,10 @@ async function fetchSongsterr(url, send) {
     await run(win, '__drumheroAuto.exportGp()');
     await arrived;
     send(tr('received'));
-    // synced YouTube videos: the site only returns the list with the X-Sr-Token header (a song
-    // code, from /api/meta/…); request it from inside the page itself, as the page does
-    let videoPoints;
-    try {
-      const text = await win.webContents.executeJavaScript(`(async () => {
-        let u = ${JSON.stringify(videoPointsUrl)};
-        if (!u) {
-          const m = /-s(\\d+)/.exec(location.pathname), st = document.getElementById('state');
-          const rid = st && /"revisionId":([1-9]\\d*)/.exec(st.textContent);
-          if (!m || !rid) return '';
-          u = '/api/video-points/' + m[1] + '/' + rid[1] + '/list';
-        }
-        const o = { credentials: 'include', cache: 'no-store' };
-        let t = await (await fetch(u, o)).text();
-        if (t.trim().startsWith('[')) return t;
-        const ids = /video-points\\/(\\d+)\\/(\\d+)/.exec(u);
-        const meta = await (await fetch('/api/meta/' + ids[1] + '/' + ids[2], o)).json();
-        if (!meta || !meta.image) return '';
-        return await (await fetch(u, { ...o, headers: { 'X-Sr-Token': meta.image } })).text();
-      })().catch(() => '')`, true);
-      if (String(text).trim().startsWith('[')) videoPoints = JSON.parse(text);
-    } catch { /* no videos */ }
+    // the Guitar Pro may arrive before the video list: wait a little for it
+    for (let i = 0; i < 32 && !videoPoints && !win.isDestroyed(); i++) await new Promise(r => setTimeout(r, 250));
     return { url, gp: gotGp.data, gpName: gotGp.name, mid: gotMid || undefined, videoPoints };
   } finally {
-    ses.webRequest.onCompleted(null);
     ses.removeListener('will-download', onDownload);
     current?.login?.close();
     if (!win.isDestroyed()) win.close();
