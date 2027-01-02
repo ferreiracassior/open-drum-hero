@@ -152,7 +152,7 @@ D/S = crashes, ; = ride — all remappable in *Map drum kit*). On the phone, tap
 
 ## Importing songs
 
-![Import window on a phone: the Songsterr tab](docs/screenshots/import.png)
+![Import window on a PC: the Songsterr tab with Browse Songsterr and Song link](docs/screenshots/import-songsterr-pc.png)
 
 **Import song** in the library has three tabs:
 

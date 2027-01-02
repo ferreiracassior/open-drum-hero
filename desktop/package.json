@@ -1,7 +1,7 @@
 {
   "name": "drumhero-desktop",
   "productName": "OpenDrumHero",
-  "version": "1.4.1",
+  "version": "1.5.0",
   "description": "OpenDrumHero for Windows and Linux: the same app as the phone, packaged with Electron.",
   "main": "main.cjs",
   "desktopName": "opendrumhero.desktop",
