@@ -8,15 +8,27 @@ const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), selec
 type Dir = 'ArrowUp' | 'ArrowDown' | 'ArrowLeft' | 'ArrowRight';
 
 function targets(): HTMLElement[] {
+  const visible = (el: HTMLElement) => el.getClientRects().length > 0;
   const dialogs = document.querySelectorAll<HTMLElement>('.window');
-  const root: ParentNode = dialogs.length ? dialogs[dialogs.length - 1] : document;
-  return Array.from(root.querySelectorAll<HTMLElement>(FOCUSABLE)).filter(el => el.getClientRects().length > 0);
+  if (dialogs.length) {
+    // a dialog: every control inside it
+    return Array.from(dialogs[dialogs.length - 1].querySelectorAll<HTMLElement>(FOCUSABLE)).filter(visible);
+  }
+  // a page: only the marked items (MIDI, Import, top bar, song rows); the title bar and what is inside them are skipped
+  const marked = document.querySelectorAll<HTMLElement>('[data-nav]');
+  if (marked.length) return Array.from(marked).filter(visible);
+  return Array.from(document.querySelectorAll<HTMLElement>(FOCUSABLE)).filter(visible);
 }
 
 function move(dir: Dir): void {
   const list = targets();
   const cur = document.activeElement as HTMLElement | null;
   if (!cur || !list.includes(cur)) { list[0]?.focus(); return; }
+  // library: up from the first song goes to the Songsterr import button
+  if (dir === 'ArrowUp' && cur.classList.contains('song-row') && cur === document.querySelector('.song-row')) {
+    document.querySelector<HTMLElement>('.import-btn')?.focus();
+    return;
+  }
   const a = cur.getBoundingClientRect();
   const vertical = dir === 'ArrowUp' || dir === 'ArrowDown';
   const sign = dir === 'ArrowDown' || dir === 'ArrowRight' ? 1 : -1;

@@ -356,6 +356,19 @@
     }
   }
 
+  @if (exitOpen()) {
+    <div class="window-back" (click)="exitOpen.set(false)"></div>
+    <section class="window" role="alertdialog" aria-modal="true">
+      <p>{{ t('keys.exitConfirm') }}</p>
+      <div class="window-actions centered">
+        <button class="secondary" (click)="exitOpen.set(false)">{{ t('keys.stay') }}</button>
+        <a class="btn primary" routerLink="/">{{ t('keys.leave') }}</a>
+      </div>
+    </section>
+  }
+<!-- key legend: prepared, not shown yet
+  <p class="key-legend" style="position:fixed;left:12px;bottom:6px;margin:0;font-size:12px;opacity:.75;pointer-events:none;z-index:5">{{ keyLegend() }}</p>
+-->
   @if (loading()) { <div class="center">{{ loadingMsg() }}</div> }
   @if (error(); as e) { <div class="center err">{{ e }} <a routerLink="/">{{ t('common.back') }}</a></div> }
 </div>

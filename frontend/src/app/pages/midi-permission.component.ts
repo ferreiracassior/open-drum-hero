@@ -32,7 +32,7 @@ function siteSettingsUrl(): string {
                 <button class="secondary" (click)="copy()">{{ copied() ? t('midi.copied') : t('midi.copyButton') }}</button></div>
             }
           </div>
-          <button class="primary" (click)="midi.requestAccess()">{{ p === 'denied' ? t('midi.retryButton') : t('midi.askButton') }}</button>
+          <button class="primary" data-nav (click)="midi.requestAccess()">{{ p === 'denied' ? t('midi.retryButton') : t('midi.askButton') }}</button>
         </div>
       }
     }

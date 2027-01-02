@@ -25,14 +25,14 @@ import { songsterrAvailable } from '../platform/songsterr';
         <div class="brand-tools">
           @if (isDesktop) {
             <!-- fullscreen: same button (logic and text) as the pause bar -->
-            <button class="secondary lang-btn fs-btn" (click)="toggleFullscreen()">
+            <button class="secondary lang-btn fs-btn" data-nav (click)="toggleFullscreen()">
               <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path [attr.d]="isFullscreen() ? fsIcons.exit : fsIcons.enter"/></svg>
               {{ isFullscreen() ? t('game.exitFullscreen') : t('home.fullscreen') }}
               <small>{{ isFullscreen() ? (isBrowserF11() ? 'F11' : 'Esc') : 'F11' }}</small>
             </button>
           }
           <div class="lang-pick">
-            <button class="secondary lang-btn" (click)="langOpen.set(!langOpen())" [attr.aria-label]="t('home.language')" [title]="t('home.language')">
+            <button class="secondary lang-btn" data-nav (click)="langOpen.set(!langOpen())" [attr.aria-label]="t('home.language')" [title]="t('home.language')">
               <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM3.6 9h16.8M3.6 15h16.8M12 3c2.4 2.5 3.6 5.5 3.6 9s-1.2 6.5-3.6 9c-2.4-2.5-3.6-5.5-3.6-9S9.6 5.5 12 3z"/></svg>
               {{ langLabel() }} ▾
             </button>
@@ -44,7 +44,7 @@ import { songsterrAvailable } from '../platform/songsterr';
               </div>
             }
           </div>
-          <a class="btn secondary gear-btn" routerLink="/settings" [attr.aria-label]="t('settings.title')" [title]="t('settings.title')">
+          <a class="btn secondary gear-btn" data-nav routerLink="/settings" [attr.aria-label]="t('settings.title')" [title]="t('settings.title')">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" [attr.d]="gear"/></svg>
           </a>
         </div>
@@ -63,7 +63,7 @@ import { songsterrAvailable } from '../platform/songsterr';
       <section>
         <div class="lib-head">
           <h2>{{ t('common.library') }}</h2>
-          <button class="primary import-btn" (click)="openImport()">＋ {{ t('import.title') }}</button>
+          <button class="primary import-btn" data-nav (click)="openImport()">＋ {{ t('import.title') }}</button>
         </div>
         @for (j of songs.jobs(); track j.jobId) {
           <div class="job {{ j.state }}">
@@ -99,15 +99,15 @@ import { songsterrAvailable } from '../platform/songsterr';
               <span class="c-more" role="columnheader"></span>
             </div>
             @for (s of rows(); track s.id) {
-              <div class="lib-row song-row" role="row" tabindex="0" (click)="open(s.id)">
-                <a class="c-play play-tile" role="cell" [routerLink]="['/play', s.id]" (click)="$event.stopPropagation()"
+              <div class="lib-row song-row" role="row" tabindex="0" data-nav (click)="open(s.id)">
+                <a class="c-play play-tile" role="cell" tabindex="-1" [routerLink]="['/play', s.id]" (click)="$event.stopPropagation()"
                    [attr.aria-label]="t('home.play', { title: s.title })" [title]="t('home.play', { title: s.title })">
                   <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l11-6.5z"/></svg>
                   @if (s.isNew) { <em class="new">{{ t('home.new') }}</em> }
                 </a>
                 <div class="c-title" role="cell">
                   <span class="title-line">
-                    <a class="song-title" [routerLink]="['/play', s.id]" (click)="$event.stopPropagation()">{{ s.title }}</a>
+                    <a class="song-title" tabindex="-1" [routerLink]="['/play', s.id]" (click)="$event.stopPropagation()">{{ s.title }}</a>
                   </span>
                   <span class="artist-sub">{{ s.artist }}</span>
                 </div>
@@ -118,7 +118,7 @@ import { songsterrAvailable } from '../platform/songsterr';
                 </span>
                 <span class="c-duration" role="cell">{{ fmt(s.durationMs) }}</span>
                 <div class="c-more" role="cell">
-                  <button class="more" (click)="toggleMore(s.id, $event)" [attr.aria-label]="t('home.more', { title: s.title })"
+                  <button class="more" tabindex="-1" (click)="toggleMore(s.id, $event)" [attr.aria-label]="t('home.more', { title: s.title })"
                           [title]="t('home.more', { title: s.title })" [attr.aria-expanded]="moreOpen() === s.id">⋯</button>
                   @if (moreOpen() === s.id) {
                     <div class="more-menu" (click)="$event.stopPropagation()">
@@ -220,6 +220,9 @@ import { songsterrAvailable } from '../platform/songsterr';
           @if (importError()) { <p class="err">{{ importError() }}</p> }
         </div>
       }
+<!-- key legend: prepared, not shown yet
+      <p class="key-legend" style="position:fixed;left:12px;bottom:6px;margin:0;font-size:12px;opacity:.75;pointer-events:none">{{ t('keys.library') }}</p>
+-->
     </main>
   `,
   styleUrl: './pages.scss',

@@ -115,6 +115,10 @@ export class GameComponent implements OnInit, OnDestroy {
   readonly popups = signal<Popup[]>([]);
   readonly passes = signal<PassResult[]>([]);
   readonly results = signal<Stats | null>(null);
+  /** Esc in the middle of a song asks before leaving (Enter leaves, Esc stays). */
+  readonly exitOpen = signal(false);
+  /** Legend line for the current state of the song screen. */
+  readonly keyLegend = computed(() => this.results() ? t('keys.gameResults') : this.paused() ? t('keys.gamePaused') : t('keys.gamePlay'));
   readonly best = signal<number | null>(null);
   /** The run that just ended beat the high score: the previous one (null = first score of the song). */
   readonly newRecord = signal<{ previous: number | null } | null>(null);
@@ -576,21 +580,38 @@ export class GameComponent implements OnInit, OnDestroy {
    */
   private readonly navRouter = inject(Router);
 
-  /** Space pauses/resumes (or confirms the focused button while paused); Esc closes, pauses, then goes back. */
+  /** Space pauses/resumes; R restarts; Esc closes menus, asks before leaving a song in progress, or goes back. */
   onNavKey(e: KeyboardEvent): void {
     if (e.repeat || e.ctrlKey || e.metaKey || e.altKey || this.loading()) return;
     const el = document.activeElement as HTMLElement | null;
-    if (e.code === 'Space') {
+    if (this.exitOpen()) {
+      if (e.code === 'Enter') { e.preventDefault(); this.exitOpen.set(false); void this.navRouter.navigateByUrl('/'); }
+      else if (e.code === 'Escape') { e.preventDefault(); this.exitOpen.set(false); }
+      return;
+    }
+    if (e.code === 'Space' || e.code === 'Enter') {
+      if (this.results()) {
+        // end of song: Enter or Space plays again (buttons and links keep their own Enter/Space)
+        if (el?.tagName === 'BUTTON' || el?.tagName === 'A') return;
+        e.preventDefault();
+        this.restart(true);
+        return;
+      }
+      if (e.code === 'Enter') return;
       if (el?.tagName === 'INPUT' || (this.paused() && (el?.tagName === 'BUTTON' || el?.tagName === 'SELECT'))) return;
       e.preventDefault();
       el?.blur();
-      if (!this.results()) void this.togglePlay();
+      void this.togglePlay();
+    } else if (e.code === 'KeyR') {
+      if (this.results() || this.progress() <= 0 || el?.tagName === 'INPUT') return;
+      e.preventDefault();
+      this.restart(true);
     } else if (e.code === 'Escape') {
       e.preventDefault();
       if (this.riffOpen()) this.closeRiff();
       else if (this.menuOpen()) this.menuOpen.set(false);
-      else if (!this.paused() && !this.results()) void this.togglePlay();
-      else void this.navRouter.navigateByUrl('/');
+      else if (this.results() || this.progress() <= 0) void this.navRouter.navigateByUrl('/');
+      else this.exitOpen.set(true);
     }
   }
 
