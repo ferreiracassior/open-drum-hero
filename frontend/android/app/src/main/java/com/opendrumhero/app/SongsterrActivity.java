@@ -12,8 +12,6 @@ import android.view.Gravity;
 import android.view.View;
 import android.webkit.CookieManager;
 import android.webkit.JavascriptInterface;
-import android.webkit.ServiceWorkerClient;
-import android.webkit.ServiceWorkerController;
 import android.webkit.URLUtil;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebChromeClient;
@@ -62,10 +60,12 @@ public class SongsterrActivity extends Activity {
     private FrameLayout root;
     private final Handler ui = new Handler(Looper.getMainLooper());
     private final ExecutorService io = Executors.newSingleThreadExecutor();
-    private volatile String videoPointsUrl;
-    private volatile java.util.Map<String, String> videoPointsHeaders;   // includes the X-Sr-Token the site requires
-    private volatile java.util.concurrent.CountDownLatch vpLatch;
-    private volatile String vpBody;
+    private volatile String vpBody;   // synced YouTube videos, as the song page received them
+    /** Keeps the video list the page itself receives (the same request made again comes back as null). */
+    private static final String VP_HOOK = "(function(){if(window.__dhVp)return;window.__dhVp=true;var f=window.fetch;"
+        + "window.fetch=function(){var p=f.apply(this,arguments);try{var a=arguments[0],u=String(a&&a.url||a);"
+        + "if(u.indexOf('/api/video-points/')>=0&&u.indexOf('/list')>=0)p.then(function(r){return r.clone().text()})"
+        + ".then(function(t){if(t.trim().charAt(0)==='[')DrumHeroBridge.videoPoints(t)},function(){})}catch(e){}return p}})()";
     /** Addresses requested after the download click (to find the file on the network and for the error message). */
     private final java.util.List<String> exportRequests = java.util.Collections.synchronizedList(new java.util.ArrayList<>());
     private volatile boolean netGrabbed = false;
@@ -122,22 +122,10 @@ public class SongsterrActivity extends Activity {
                 return true;
             }
         });
-        // the Songsterr site has a service worker: what goes through it doesn't reach the WebViewClient
-        // (the YouTube video points request, for example); record it here too
-        try {
-            ServiceWorkerController.getInstance().setServiceWorkerClient(new ServiceWorkerClient() {
-                @Override public WebResourceResponse shouldInterceptRequest(WebResourceRequest req) {
-                    String u = req.getUrl().toString();
-                    if (u.contains("/api/video-points/") && u.contains("/list")) { videoPointsUrl = u; videoPointsHeaders = req.getRequestHeaders(); }
-                    return null;
-                }
-            });
-        } catch (Exception ignored) { /* no service worker */ }
         web.setWebViewClient(new WebViewClient() {
             @Override
             public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest req) {
                 String u = req.getUrl().toString();
-                if (u.contains("/api/video-points/") && u.contains("/list")) { videoPointsUrl = u; videoPointsHeaders = req.getRequestHeaders(); }
                 if (phase == Phase.EXPORT) {
                     exportRequests.add(u);
                     // the Guitar Pro requested directly over the network: download it here as well (with your session)
@@ -157,6 +145,13 @@ public class SongsterrActivity extends Activity {
             @Override
             public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest req) {
                 return reloadWithUa(view, req);
+            }
+            @Override
+            public void onPageStarted(WebView view, String url, android.graphics.Bitmap icon) {
+                // has to go in before the site's scripts, which keep their own reference to fetch
+                if (url == null || !url.contains("songsterr.com")) return;
+                vpBody = null;
+                view.evaluateJavascript(VP_HOOK, null);
             }
             @Override
             public void onPageFinished(WebView view, String url) {
@@ -365,8 +360,6 @@ public class SongsterrActivity extends Activity {
         @JavascriptInterface public void fail(String err) { ui.post(() -> SongsterrActivity.this.fail(err)); }
         @JavascriptInterface public void videoPoints(String text) {
             vpBody = text;
-            java.util.concurrent.CountDownLatch l = vpLatch;
-            if (l != null) l.countDown();
         }
     }
 
@@ -394,64 +387,14 @@ public class SongsterrActivity extends Activity {
     }
 
     /**
-     * Address of the YouTube video sync points (/api/video-points/…) that the song page
-     * requested. If the Guitar Pro arrived first, wait a little; also look in the list of resources the
-     * page itself loaded (catches requests that didn't go through the interceptors). Runs off the UI thread.
-     */
-    private String findVideoPointsUrl() {
-        final String js = "(function(){var n=performance.getEntriesByType('resource').map(function(e){return e.name})"
-            + ".filter(function(x){return x.indexOf('/api/video-points/')>=0});return n.length?n[0]:''})()";
-        for (int i = 0; i < 10 && videoPointsUrl == null; i++) {
-            final java.util.concurrent.CountDownLatch done = new java.util.concurrent.CountDownLatch(1);
-            final String[] found = { null };
-            ui.post(() -> {
-                try {
-                    web.evaluateJavascript(js, v -> {
-                        if (v != null && v.length() > 2 && v.startsWith("\"")) found[0] = v.substring(1, v.length() - 1).replace("\\/", "/");
-                        done.countDown();
-                    });
-                } catch (Exception e) { done.countDown(); }
-            });
-            try { done.await(2, java.util.concurrent.TimeUnit.SECONDS); } catch (InterruptedException ignored) { break; }
-            if (found[0] != null && found[0].startsWith("http")) { videoPointsUrl = found[0]; break; }
-            try { Thread.sleep(500); } catch (InterruptedException ignored) { break; }
-        }
-        return videoPointsUrl;
-    }
-
-    /**
-     * List of synced YouTube videos (/api/video-points/{song}/{revision}/list). The site only
-     * returns it with the X-Sr-Token header (a song code that comes from /api/meta/…); without it the response
-     * isn't the list and the song ended up without the Original modes. First repeats the page's request with the same
-     * headers; otherwise requests it from inside the page itself, fetching the code first. Runs off the UI thread.
+     * List of synced YouTube videos, kept by VP_HOOK when the song page loaded it. If the Guitar Pro
+     * arrived first, wait a little. Runs off the UI thread.
      */
     private String fetchVideoPoints() {
-        String url = findVideoPointsUrl();
-        java.util.Map<String, String> h = videoPointsHeaders;
-        if (url != null && h != null) {
-            try {
-                String text = new String(httpGet(url, CookieManager.getInstance().getCookie(url), h), "UTF-8").trim();
-                if (text.startsWith("[")) return text;
-            } catch (Exception ignored) { /* try through the page */ }
+        for (int i = 0; i < 32 && vpBody == null; i++) {
+            try { Thread.sleep(250); } catch (InterruptedException ignored) { break; }
         }
-        String js = "(async function(){"
-            + "var u=" + (url != null ? quote(url) : "null") + ";"
-            + "if(!u){var m=/-s(\\d+)/.exec(location.pathname);var st=document.getElementById('state');"
-            + "var rid=st&&/\"revisionId\":([1-9]\\d*)/.exec(st.textContent);if(!m||!rid)return '';"
-            + "u='/api/video-points/'+m[1]+'/'+rid[1]+'/list';}"
-            + "var o={credentials:'include',cache:'no-store'};"
-            + "var t=await (await fetch(u,o)).text();if(t.trim().charAt(0)==='[')return t;"
-            + "var ids=/video-points\\/(\\d+)\\/(\\d+)/.exec(u);"
-            + "var meta=await (await fetch('/api/meta/'+ids[1]+'/'+ids[2],o)).json();"
-            + "if(!meta||!meta.image)return '';"
-            + "return await (await fetch(u,{credentials:'include',cache:'no-store',headers:{'X-Sr-Token':meta.image}})).text();"
-            + "})().then(function(t){DrumHeroBridge.videoPoints(t||'')},function(){DrumHeroBridge.videoPoints('')})";
-        vpBody = null;
-        vpLatch = new java.util.concurrent.CountDownLatch(1);
-        ui.post(() -> { try { web.evaluateJavascript(js, null); } catch (Exception e) { vpLatch.countDown(); } });
-        try { vpLatch.await(10, java.util.concurrent.TimeUnit.SECONDS); } catch (InterruptedException ignored) { }
-        String text = vpBody != null ? vpBody.trim() : "";
-        return text.startsWith("[") ? text : null;
+        return vpBody;
     }
 
     private void fail(String msg) {
